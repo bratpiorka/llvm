@@ -1,0 +1,36 @@
+name: Test Ubuntu 22.04 CUDA 12.9 build image
+
+on:
+  push:
+    branches: [cuda129-linux-image-test]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-image:
+    if: github.repository == 'bratpiorka/llvm'
+    runs-on: ubuntu-24.04
+    env:
+      TEST_IMAGE: ghcr.io/bratpiorka/ubuntu2204_build_cuda12:cuda12.9-test-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: intel/llvm
+          ref: 12400e7f8157fcce3b8ad67c7b6cb93a28eeb9d0
+          sparse-checkout: devops
+          persist-credentials: false
+      - name: Build and publish fork image
+        uses: ./devops/actions/build_container
+        with:
+          file: ubuntu2204_build
+          build-args: base_image=nvidia/cuda:12.9.1-devel-ubuntu22.04
+          tags: ${{ env.TEST_IMAGE }}
+          push: true
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify published CUDA toolkit
+        run: |
+          docker run --rm --entrypoint /usr/local/cuda/bin/nvcc "$TEST_IMAGE" --version | grep -F 'release 12.9,'
+          printf 'Verified build image: `%s`\n' "$TEST_IMAGE" >> "$GITHUB_STEP_SUMMARY"
